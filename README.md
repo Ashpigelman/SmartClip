@@ -23,6 +23,10 @@
 
 **SmartClip** keeps your recent text, screenshots, and files within instant reach. Save reusable static snippets, add quick-launch app shortcuts, and separate work from personal use with isolated profiles — all stored locally on your machine.
 
+<p align="center">
+  <img src="Assets/themes-showcase.jpg" alt="SmartClip — 4 Themes Showcase" width="100%" />
+</p>
+
 ---
 
 ## Key Features
