@@ -1,0 +1,44 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <UseWindowsForms>true</UseWindowsForms>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
+
+    <!-- Single-file self-contained win-x64 publish settings -->
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <SelfContained>true</SelfContained>
+    <PublishSingleFile>true</PublishSingleFile>
+    <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
+    <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
+
+    <!-- WinForms does not support trimming (breaks COM/Clipboard interop) -->
+    <PublishTrimmed>false</PublishTrimmed>
+
+    <!-- Metadata -->
+    <AssemblyName>SmartClip</AssemblyName>
+    <RootNamespace>SmartClip</RootNamespace>
+    <ApplicationIcon>Assets\SmartClip.ico</ApplicationIcon>
+    <Version>1.0.0</Version>
+    <FileVersion>1.0.0.0</FileVersion>
+    <AssemblyVersion>1.0.0.0</AssemblyVersion>
+    <Product>SmartClip</Product>
+    <Authors>Alexey Shpigelman</Authors>
+    <Company>Alexey Shpigelman</Company>
+    <Copyright>© Alexey Shpigelman</Copyright>
+    <Description>Lightweight Windows 11 Clipboard Manager</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="Assets\SmartClip.ico" LogicalName="SmartClip.Assets.SmartClip.ico" />
+  </ItemGroup>
+
+  <PropertyGroup Condition="'$(Configuration)' == 'Release'">
+    <DebugType>none</DebugType>
+    <DebugSymbols>false</DebugSymbols>
+  </PropertyGroup>
+
+</Project>
