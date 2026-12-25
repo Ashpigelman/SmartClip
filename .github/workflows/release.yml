@@ -1,0 +1,69 @@
+name: Build & Publish Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  publish-windows:
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 8
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Publish single-file win-x64 EXE
+        shell: pwsh
+        run: |
+          dotnet publish SmartClip.csproj `
+            -c Release `
+            -r win-x64 `
+            --self-contained true `
+            -p:PublishSingleFile=true `
+            -p:IncludeNativeLibrariesForSelfExtract=true `
+            -p:EnableCompressionInSingleFile=true `
+            -o .\release
+
+      - name: Generate SHA-256 checksum
+        shell: pwsh
+        run: |
+          $hash = (Get-FileHash .\release\SmartClip.exe -Algorithm SHA256).Hash.ToLower()
+          "$hash  SmartClip.exe" | Out-File -Encoding ascii .\release\SHA256SUMS.txt
+          Get-Content .\release\SHA256SUMS.txt
+
+      - name: Create or update GitHub Release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $tag = if ($env:GITHUB_REF_TYPE -eq 'tag') { $env:GITHUB_REF_NAME } else { 'v1.0.0' }
+          $notes = @"
+          ### SmartClip $tag (Windows 11 x64 — Single Portable Executable)
+
+          - Instant 4-section floating clipboard popup (**Current | Recent | Static | App Shortcuts**)
+          - Supports **Text**, **Images / Screenshots**, and **Files**
+          - 4 themes: **Classic (Light / Dark)** and **Modern (Dark / Light)** with matching dark/light context menus
+          - Isolated **Profiles** with one-click switching and `.smartclip` Export / Import
+          - Privacy-first: automatically skips password managers + zero-polling Win32 listener + 100% local storage
+
+          **How to run:** Download ``SmartClip.exe`` below and double-click — no installation or ``.NET`` runtime required.
+          "@
+
+          gh release view $tag 2>$null
+          if ($LASTEXITCODE -eq 0) {
+            gh release upload $tag .\release\SmartClip.exe .\release\SHA256SUMS.txt --clobber
+          } else {
+            gh release create $tag .\release\SmartClip.exe .\release\SHA256SUMS.txt `
+              --title "SmartClip $tag" `
+              --notes $notes
+          }

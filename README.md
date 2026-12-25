@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/Ashpigelman/SmartClip/releases/tag/v1.0.0">
+  <a href="https://github.com/Ashpigelman/SmartClip/releases/latest">
     <img src="https://img.shields.io/badge/Download-v1.0.0%20(win--x64)-0078D7?style=for-the-badge&logo=windows" alt="Download SmartClip v1.0.0" />
   </a>
   <img src="https://img.shields.io/badge/.NET-8.0%20WinForms-512BD4?style=for-the-badge&logo=dotnet" alt=".NET 8" />
