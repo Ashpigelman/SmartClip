@@ -1,3 +1,7 @@
+using SmartClip.Native;
+using Windows.ApplicationModel;
+using Windows.ApplicationModel.Activation;
+
 namespace SmartClip;
 
 internal static class Program
@@ -16,6 +20,22 @@ internal static class Program
 
         bool startMinimized = args.Any(a =>
             string.Equals(a, "--minimized", StringComparison.OrdinalIgnoreCase));
+
+        if (!startMinimized && NativeMethods.IsPackagedApp())
+        {
+            try
+            {
+                IActivatedEventArgs? activatedArgs = AppInstance.GetActivatedEventArgs();
+                if (activatedArgs?.Kind == ActivationKind.StartupTask)
+                {
+                    startMinimized = true;
+                }
+            }
+            catch
+            {
+                // Ignore activation inspection errors
+            }
+        }
 
         ApplicationConfiguration.Initialize();
         Application.Run(new SmartClipAppContext(startMinimized));

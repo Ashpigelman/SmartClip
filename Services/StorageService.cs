@@ -2,6 +2,8 @@ using System.IO.Compression;
 using System.Text.Json;
 using Microsoft.Win32;
 using SmartClip.Models;
+using SmartClip.Native;
+using Windows.ApplicationModel;
 
 namespace SmartClip.Services;
 
@@ -14,6 +16,7 @@ internal sealed class StorageService
 {
     private const string RunRegistryKeyPath = @"Software\Microsoft\Windows\CurrentVersion\Run";
     private const string AppRegistryValueName = "SmartClip";
+    private const string MsixStartupTaskId = "SmartClipStartup";
 
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
@@ -581,6 +584,24 @@ internal sealed class StorageService
 
     public bool IsStartupRegistered()
     {
+        if (NativeMethods.IsPackagedApp())
+        {
+            try
+            {
+                StartupTaskState state = Task.Run(async () =>
+                {
+                    StartupTask task = await StartupTask.GetAsync(MsixStartupTaskId);
+                    return task.State;
+                }).GetAwaiter().GetResult();
+
+                return state is StartupTaskState.Enabled or StartupTaskState.EnabledByPolicy;
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
         try
         {
             using RegistryKey? key = Registry.CurrentUser.OpenSubKey(RunRegistryKeyPath, false);
@@ -594,6 +615,36 @@ internal sealed class StorageService
 
     public void ApplyStartupRegistration(bool enable)
     {
+        if (NativeMethods.IsPackagedApp())
+        {
+            try
+            {
+                StartupTaskState state = Task.Run(async () =>
+                {
+                    StartupTask task = await StartupTask.GetAsync(MsixStartupTaskId);
+                    if (enable)
+                    {
+                        return await task.RequestEnableAsync();
+                    }
+
+                    task.Disable();
+                    return task.State;
+                }).GetAwaiter().GetResult();
+
+                bool actualEnabled = state is StartupTaskState.Enabled or StartupTaskState.EnabledByPolicy;
+                lock (_ioLock)
+                {
+                    Settings.StartWithWindows = actualEnabled;
+                }
+            }
+            catch
+            {
+                // Ignore startup task access issues gracefully
+            }
+
+            return;
+        }
+
         try
         {
             using RegistryKey? key = Registry.CurrentUser.OpenSubKey(RunRegistryKeyPath, writable: true);

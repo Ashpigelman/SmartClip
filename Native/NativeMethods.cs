@@ -25,6 +25,26 @@ internal static class NativeMethods
     public const int DWMWCP_DONOTROUND = 1;
     public const int DWMWCP_ROUND = 2;
 
+    public const int ERROR_INSUFFICIENT_BUFFER = 122;
+    public const int APPMODEL_ERROR_NO_PACKAGE = 15700;
+
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode)]
+    private static extern int GetCurrentPackageFullName(ref int packageFullNameLength, StringBuilder? packageFullName);
+
+    public static bool IsPackagedApp()
+    {
+        try
+        {
+            int length = 0;
+            int result = GetCurrentPackageFullName(ref length, null);
+            return result != APPMODEL_ERROR_NO_PACKAGE && (result == 0 || result == ERROR_INSUFFICIENT_BUFFER);
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
     public const uint INPUT_KEYBOARD = 1;
     public const uint KEYEVENTF_KEYUP = 0x0002;
     public const ushort VK_CONTROL = 0x11;

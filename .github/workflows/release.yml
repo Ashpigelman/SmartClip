@@ -5,6 +5,11 @@ on:
     tags:
       - 'v*'
   workflow_dispatch:
+    inputs:
+      version:
+        description: 'Release version tag (e.g. v1.0.1)'
+        required: false
+        default: 'v1.0.0'
 
 permissions:
   contents: write
@@ -22,6 +27,21 @@ jobs:
         with:
           dotnet-version: '8.0.x'
 
+      - name: Resolve release tag & version
+        id: meta
+        shell: pwsh
+        run: |
+          $tag = if ($env:GITHUB_REF_TYPE -eq 'tag') {
+            $env:GITHUB_REF_NAME
+          } elseif (-not [string]::IsNullOrWhiteSpace('${{ github.event.inputs.version }}')) {
+            '${{ github.event.inputs.version }}'
+          } else {
+            'v1.0.0'
+          }
+          $clean = $tag.TrimStart('v', 'V')
+          "tag=$tag" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          "version=$clean" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+
       - name: Publish single-file win-x64 EXE
         shell: pwsh
         run: |
@@ -32,6 +52,7 @@ jobs:
             -p:PublishSingleFile=true `
             -p:IncludeNativeLibrariesForSelfExtract=true `
             -p:EnableCompressionInSingleFile=true `
+            -p:Version="${{ steps.meta.outputs.version }}" `
             -o .\release
 
       - name: Generate SHA-256 checksum
@@ -41,12 +62,47 @@ jobs:
           "$hash  SmartClip.exe" | Out-File -Encoding ascii .\release\SHA256SUMS.txt
           Get-Content .\release\SHA256SUMS.txt
 
+      - name: Build Microsoft Store MSIX package (when Product Identity is configured)
+        id: msix
+        shell: pwsh
+        env:
+          MSIX_IDENTITY_NAME: ${{ secrets.MSIX_IDENTITY_NAME }}
+          MSIX_PUBLISHER: ${{ secrets.MSIX_PUBLISHER }}
+          MSIX_PUBLISHER_DISPLAY_NAME: ${{ secrets.MSIX_PUBLISHER_DISPLAY_NAME }}
+        run: |
+          [xml]$manifest = Get-Content -Raw -Encoding UTF8 .\Packaging\AppxManifest.xml
+          $idName = if ($env:MSIX_IDENTITY_NAME) { $env:MSIX_IDENTITY_NAME } else { $manifest.Package.Identity.Name }
+          $pub = if ($env:MSIX_PUBLISHER) { $env:MSIX_PUBLISHER } else { $manifest.Package.Identity.Publisher }
+          $pubDisp = if ($env:MSIX_PUBLISHER_DISPLAY_NAME) { $env:MSIX_PUBLISHER_DISPLAY_NAME } else { $manifest.Package.Properties.PublisherDisplayName }
+
+          if ($idName -match '^__.*__$' -or $pub -match '^__.*__$' -or $pubDisp -match '^__.*__$') {
+            Write-Host "::notice::Skipping MSIX build until Partner Center Product Identity is configured in Packaging/AppxManifest.xml or GitHub Secrets."
+            "built=false" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+            exit 0
+          }
+
+          .\Packaging\build-msix.ps1 `
+            -IdentityName $idName `
+            -Publisher $pub `
+            -PublisherDisplayName $pubDisp `
+            -Version "${{ steps.meta.outputs.version }}" `
+            -OutputDir .\release-msix
+
+          "built=true" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+
+      - name: Upload Microsoft Store MSIX artifact
+        if: steps.msix.outputs.built == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: SmartClip-MSIX-${{ steps.meta.outputs.tag }}
+          path: release-msix/*.msix
+
       - name: Create or update GitHub Release
         shell: pwsh
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          $tag = if ($env:GITHUB_REF_TYPE -eq 'tag') { $env:GITHUB_REF_NAME } else { 'v1.0.0' }
+          $tag = "${{ steps.meta.outputs.tag }}"
           $notes = @"
           ### SmartClip $tag (Windows 11 x64 — Single Portable Executable)
 
