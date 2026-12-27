@@ -42,26 +42,6 @@ jobs:
           "tag=$tag" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
           "version=$clean" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
 
-      - name: Publish single-file win-x64 EXE
-        shell: pwsh
-        run: |
-          dotnet publish SmartClip.csproj `
-            -c Release `
-            -r win-x64 `
-            --self-contained true `
-            -p:PublishSingleFile=true `
-            -p:IncludeNativeLibrariesForSelfExtract=true `
-            -p:EnableCompressionInSingleFile=true `
-            -p:Version="${{ steps.meta.outputs.version }}" `
-            -o .\release
-
-      - name: Generate SHA-256 checksum
-        shell: pwsh
-        run: |
-          $hash = (Get-FileHash .\release\SmartClip.exe -Algorithm SHA256).Hash.ToLower()
-          "$hash  SmartClip.exe" | Out-File -Encoding ascii .\release\SHA256SUMS.txt
-          Get-Content .\release\SHA256SUMS.txt
-
       - name: Build Microsoft Store MSIX package (when Product Identity is configured)
         id: msix
         shell: pwsh
@@ -103,8 +83,8 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           $tag = "${{ steps.meta.outputs.tag }}"
-          $notes = @"
-          ### SmartClip $tag (Windows 11 x64 — Single Portable Executable)
+          $notes = @'
+          ### SmartClip __TAG__ (Windows 11 x64)
 
           - Instant 4-section floating clipboard popup (**Current | Recent | Static | App Shortcuts**)
           - Supports **Text**, **Images / Screenshots**, and **Files**
@@ -112,14 +92,26 @@ jobs:
           - Isolated **Profiles** with one-click switching and `.smartclip` Export / Import
           - Privacy-first: automatically skips password managers + zero-polling Win32 listener + 100% local storage
 
-          **How to run:** Download ``SmartClip.exe`` below and double-click — no installation or ``.NET`` runtime required.
-          "@
+          ### How to Install (Microsoft-Signed — Passes Windows 11 Smart App Control)
+
+          - **Direct Installer (`.exe`):** [Download SmartClip Installer](https://get.microsoft.com/installer/download/9N7668RM1VK5)
+          - **WinGet (Command Line):**
+            ```powershell
+            winget install 9N7668RM1VK5
+            ```
+          - **Microsoft Store:** [View in Microsoft Store](https://apps.microsoft.com/detail/9N7668RM1VK5)
+          '@ -replace '__TAG__', $tag
+          # Remove leading indentation from here-string lines
+          $notes = ($notes -split "`r?`n" | ForEach-Object { $_ -replace '^          ', '' }) -join "`n"
 
           gh release view $tag 2>$null
           if ($LASTEXITCODE -eq 0) {
-            gh release upload $tag .\release\SmartClip.exe .\release\SHA256SUMS.txt --clobber
+            gh release edit $tag --title "SmartClip $tag" --notes $notes
+            gh release delete-asset $tag SmartClip.exe --yes 2>$null
+            gh release delete-asset $tag SHA256SUMS.txt --yes 2>$null
+            $LASTEXITCODE = 0
           } else {
-            gh release create $tag .\release\SmartClip.exe .\release\SHA256SUMS.txt `
+            gh release create $tag `
               --title "SmartClip $tag" `
               --notes $notes
           }

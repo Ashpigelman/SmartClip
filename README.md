@@ -6,7 +6,7 @@
 
 <p align="center">
   <strong>A fast, lightweight, privacy-first clipboard manager for Windows 11.</strong><br/>
-  Single portable <code>.exe</code> • Zero cloud • Zero polling • Native Win32 performance
+  Microsoft-signed installer • Zero cloud • Zero polling • Native Win32 performance
 </p>
 
 <p align="center">
@@ -77,10 +77,6 @@ Download and run the official Microsoft-signed `.exe` installer (passes Windows 
 ```powershell
 winget install 9N7668RM1VK5
 ```
-
-### Option 3 — Portable `.exe` (GitHub Releases)
-1. Go to the **[Releases](https://github.com/Ashpigelman/SmartClip/releases)** page and download **`SmartClip.exe`** (`win-x64`).
-2. Place `SmartClip.exe` anywhere and double-click to run — no installation or `.NET` runtime required. *(Note: the portable build is unsigned; if Windows 11 Smart App Control is enabled on your PC, use Option 1 or 2 above.)*
 
 ### Startup Tip
 Right-click the SmartClip tray icon → **Start with Windows** to launch minimized on boot.
