@@ -5,7 +5,7 @@
 <h1 align="center">SmartClip</h1>
 
 <p align="center">
-  <strong>A fast, lightweight, privacy-first clipboard manager for Windows 11.</strong><br/>
+  <strong>A fast, lightweight, privacy-first clipboard manager for Windows 10 &amp; 11.</strong><br/>
   Microsoft-signed installer • Zero cloud • Zero polling • Native Win32 performance
 </p>
 
@@ -17,7 +17,6 @@
     <img src="https://img.shields.io/badge/Microsoft%20Store-Get%20App-0067B8?style=for-the-badge&logo=microsoft" alt="Get SmartClip from Microsoft Store" />
   </a>
   <img src="https://img.shields.io/badge/.NET-8.0%20WinForms-512BD4?style=for-the-badge&logo=dotnet" alt=".NET 8" />
-  <img src="https://img.shields.io/badge/Platform-Windows%2011%20x64-0078D7?style=for-the-badge" alt="Windows 11 x64" />
 </p>
 
 ---
@@ -68,7 +67,7 @@
 ## Download & Install
 
 ### Option 1 — Direct Signed Installer (Recommended)
-Download and run the official Microsoft-signed `.exe` installer (passes Windows 11 Smart App Control & includes automatic updates, without opening the Store app):
+Download and run the official Microsoft-signed `.exe` installer (passes Windows Smart App Control & includes automatic updates, without opening the Store app):
 
 - **[Download SmartClip Installer (.exe)](https://get.microsoft.com/installer/download/9N7668RM1VK5)**
 - Or view on the **[Microsoft Store](https://apps.microsoft.com/detail/9N7668RM1VK5)**

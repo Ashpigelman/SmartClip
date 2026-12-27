@@ -84,7 +84,7 @@ jobs:
         run: |
           $tag = "${{ steps.meta.outputs.tag }}"
           $notes = @'
-          ### SmartClip __TAG__ (Windows 11 x64)
+          ### SmartClip __TAG__ (Windows 10 / 11)
 
           - Instant 4-section floating clipboard popup (**Current | Recent | Static | App Shortcuts**)
           - Supports **Text**, **Images / Screenshots**, and **Files**
@@ -92,7 +92,7 @@ jobs:
           - Isolated **Profiles** with one-click switching and `.smartclip` Export / Import
           - Privacy-first: automatically skips password managers + zero-polling Win32 listener + 100% local storage
 
-          ### How to Install (Microsoft-Signed — Passes Windows 11 Smart App Control)
+          ### How to Install (Microsoft-Signed — Passes Windows Smart App Control)
 
           - **Direct Installer (`.exe`):** [Download SmartClip Installer](https://get.microsoft.com/installer/download/9N7668RM1VK5)
           - **WinGet (Command Line):**

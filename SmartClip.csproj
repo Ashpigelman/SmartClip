@@ -30,7 +30,7 @@
     <Authors>Alexey Shpigelman</Authors>
     <Company>Alexey Shpigelman</Company>
     <Copyright>© Alexey Shpigelman</Copyright>
-    <Description>Lightweight Windows 11 Clipboard Manager</Description>
+    <Description>Lightweight Windows 10/11 Clipboard Manager</Description>
   </PropertyGroup>
 
   <ItemGroup>
