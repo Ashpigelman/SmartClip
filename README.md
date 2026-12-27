@@ -10,8 +10,11 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/Ashpigelman/SmartClip/releases/latest">
-    <img src="https://img.shields.io/badge/Download-v1.0.0%20(win--x64)-0078D7?style=for-the-badge&logo=windows" alt="Download SmartClip v1.0.0" />
+  <a href="https://get.microsoft.com/installer/download/9N7668RM1VK5">
+    <img src="https://img.shields.io/badge/Download-Windows%20Installer%20(.exe)-0078D7?style=for-the-badge&logo=windows" alt="Download SmartClip Installer" />
+  </a>
+  <a href="https://apps.microsoft.com/detail/9N7668RM1VK5">
+    <img src="https://img.shields.io/badge/Microsoft%20Store-Get%20App-0067B8?style=for-the-badge&logo=microsoft" alt="Get SmartClip from Microsoft Store" />
   </a>
   <img src="https://img.shields.io/badge/.NET-8.0%20WinForms-512BD4?style=for-the-badge&logo=dotnet" alt=".NET 8" />
   <img src="https://img.shields.io/badge/Platform-Windows%2011%20x64-0078D7?style=for-the-badge" alt="Windows 11 x64" />
@@ -62,11 +65,25 @@
 
 ---
 
-## Download & Run
+## Download & Install
 
-1. Go to the **[Releases](https://github.com/Ashpigelman/SmartClip/releases)** page and download **`SmartClip.exe`** (`v1.0.0`, `win-x64`).
-2. Place `SmartClip.exe` anywhere you like and double-click to run — no installation or `.NET` runtime required.
-3. Optional: Right-click the SmartClip tray icon → **Start with Windows** to launch minimized on boot.
+### Option 1 — Direct Signed Installer (Recommended)
+Download and run the official Microsoft-signed `.exe` installer (passes Windows 11 Smart App Control & includes automatic updates, without opening the Store app):
+
+- **[Download SmartClip Installer (.exe)](https://get.microsoft.com/installer/download/9N7668RM1VK5)**
+- Or view on the **[Microsoft Store](https://apps.microsoft.com/detail/9N7668RM1VK5)**
+
+### Option 2 — Install via WinGet
+```powershell
+winget install 9N7668RM1VK5
+```
+
+### Option 3 — Portable `.exe` (GitHub Releases)
+1. Go to the **[Releases](https://github.com/Ashpigelman/SmartClip/releases)** page and download **`SmartClip.exe`** (`win-x64`).
+2. Place `SmartClip.exe` anywhere and double-click to run — no installation or `.NET` runtime required. *(Note: the portable build is unsigned; if Windows 11 Smart App Control is enabled on your PC, use Option 1 or 2 above.)*
+
+### Startup Tip
+Right-click the SmartClip tray icon → **Start with Windows** to launch minimized on boot.
 
 ---
 
