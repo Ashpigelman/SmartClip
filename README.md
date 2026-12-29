@@ -109,6 +109,12 @@ dotnet publish -c Release -r win-x64 --self-contained true `
 
 ---
 
+## Changelog
+
+See **[CHANGELOG.md](CHANGELOG.md)** for a full version-by-version breakdown of features and updates (`v1.0.0`, `v1.1.0`, etc.).
+
+---
+
 ## Author & Contact
 
 **© Alexey Shpigelman**  
