@@ -1,5 +1,6 @@
 using System.Drawing.Drawing2D;
 using System.Reflection;
+using SmartClip.Features.TypeClipboard;
 using SmartClip.Models;
 using SmartClip.Native;
 using SmartClip.Services;
@@ -11,6 +12,7 @@ internal sealed class SmartClipAppContext : ApplicationContext
 {
     private readonly StorageService _storage;
     private readonly ClipboardService _clipboard;
+    private readonly TypeClipboardService _typeService;
     private readonly MessageWindow _messageWindow;
     private readonly QuickPopupForm _popupForm;
     private readonly NotifyIcon _trayIcon;
@@ -29,6 +31,7 @@ internal sealed class SmartClipAppContext : ApplicationContext
     private readonly ToolStripMenuItem _miPosCursor;
     private readonly ToolStripMenuItem _miPosCenter;
     private readonly ToolStripMenuItem _miPosTray;
+    private readonly ToolStripMenuItem _miAutoPaste;
     private readonly ToolStripMenuItem _miStartup;
 
     private bool _disposed;
@@ -37,8 +40,9 @@ internal sealed class SmartClipAppContext : ApplicationContext
     {
         _storage = new StorageService();
         _clipboard = new ClipboardService();
+        _typeService = new TypeClipboardService();
         _messageWindow = new MessageWindow();
-        _popupForm = new QuickPopupForm(_storage, _clipboard);
+        _popupForm = new QuickPopupForm(_storage, _clipboard, _typeService, ShowBalloon);
         _appIcon = LoadEmbeddedAppIcon();
         _pausedIcon = CreatePausedIcon(_appIcon);
 
@@ -78,6 +82,11 @@ internal sealed class SmartClipAppContext : ApplicationContext
 
         var miClear = new ToolStripMenuItem("Clear Recent History", null, (_, _) => _storage.ClearRecentHistory());
 
+        _miAutoPaste = new ToolStripMenuItem("Auto-Paste on Selection", null, (_, _) => ToggleAutoPaste())
+        {
+            Checked = _storage.Settings.AutoPaste
+        };
+
         _miStartup = new ToolStripMenuItem("Start with Windows", null, (_, _) => ToggleStartup())
         {
             Checked = _storage.Settings.StartWithWindows
@@ -100,6 +109,7 @@ internal sealed class SmartClipAppContext : ApplicationContext
             miPosition,
             new ToolStripSeparator(),
             miClear,
+            _miAutoPaste,
             _miStartup,
             miSettings,
             miAbout,
@@ -127,6 +137,7 @@ internal sealed class SmartClipAppContext : ApplicationContext
 
         _messageWindow.ClipboardUpdated += OnClipboardUpdated;
         _messageWindow.HotkeyPressed += (_, _) => ShowPopup();
+        _messageWindow.TypeHotkeyPressed += (_, _) => TriggerTypeLatest();
 
         if (!_storage.Settings.IsPaused)
         {
@@ -137,22 +148,68 @@ internal sealed class SmartClipAppContext : ApplicationContext
             _storage.Settings.HotkeyModifiers,
             _storage.Settings.HotkeyKey);
 
+        bool typeHotkeyOk = _messageWindow.RegisterTypeHotkey(
+            _storage.Settings.TypeHotkeyModifiers,
+            _storage.Settings.TypeHotkeyKey);
+
         if (!hotkeyOk)
         {
-            _trayIcon.ShowBalloonTip(
-                4000,
-                "SmartClip Hotkey Conflict",
-                $"Could not register {_storage.Settings.FormatHotkey()}. Choose another shortcut in Settings.",
-                ToolTipIcon.Warning);
+            ShowBalloon($"Could not register {_storage.Settings.FormatHotkey()}. Choose another shortcut in Settings.", ToolTipIcon.Warning);
+        }
+        else if (!typeHotkeyOk)
+        {
+            ShowBalloon($"Could not register Type shortcut {_storage.Settings.FormatTypeHotkey()}. Change it in Settings → Type Clipboard.", ToolTipIcon.Warning);
         }
         else if (!startMinimized)
         {
-            _trayIcon.ShowBalloonTip(
-                2500,
-                "SmartClip is running",
-                $"Press {_storage.Settings.FormatHotkey()} anytime to open your clipboard history.",
-                ToolTipIcon.Info);
+            ShowBalloon($"Press {_storage.Settings.FormatHotkey()} for history or {_storage.Settings.FormatTypeHotkey()} to type clipboard.", ToolTipIcon.Info);
         }
+    }
+
+    private void ShowBalloon(string message, ToolTipIcon icon)
+    {
+        if (_disposed)
+            return;
+
+        _trayIcon.ShowBalloonTip(3500, "SmartClip", message, icon);
+    }
+
+    private void TriggerTypeLatest()
+    {
+        IntPtr targetHwnd = NativeMethods.GetForegroundWindow();
+
+        string textToType;
+        bool isSensitive = false;
+
+        if (_clipboard.TryReadLiveTextForTyping(out string liveText, out bool sensitive))
+        {
+            textToType = liveText;
+            isSensitive = sensitive;
+        }
+        else
+        {
+            ClipItem? latestText = _storage.GetRecentItems().FirstOrDefault(i => i.Type == ClipItemType.Text && !string.IsNullOrEmpty(i.TextContent));
+            if (latestText is null)
+            {
+                ShowBalloon("No text available in clipboard or history to type.", ToolTipIcon.Info);
+                return;
+            }
+            textToType = latestText.TextContent;
+        }
+
+        _ = _typeService.TypeTextAsync(
+            textToType,
+            targetHwnd,
+            _storage.Settings,
+            isSensitive,
+            ShowBalloon,
+            clearClipboardOnUiThread: () =>
+            {
+                if (_popupForm.IsHandleCreated)
+                    _popupForm.BeginInvoke(() => _clipboard.ClearClipboardSafe());
+                else
+                    _clipboard.ClearClipboardSafe();
+            });
     }
 
     private void OnClipboardUpdated(object? sender, EventArgs e)
@@ -191,6 +248,7 @@ internal sealed class SmartClipAppContext : ApplicationContext
         _miPosCenter.Checked = _storage.Settings.PopupPosition == PopupPosition.CenterScreen;
         _miPosTray.Checked = _storage.Settings.PopupPosition == PopupPosition.BottomRightTray;
 
+        _miAutoPaste.Checked = _storage.Settings.AutoPaste;
         _miStartup.Checked = _storage.Settings.StartWithWindows;
         _miPause.Checked = _storage.Settings.IsPaused;
         _miPause.Text = GetPauseMenuText();
@@ -259,7 +317,7 @@ internal sealed class SmartClipAppContext : ApplicationContext
             _miProfiles.DropDownItems.Add(mi);
         }
         _miProfiles.DropDownItems.Add(new ToolStripSeparator());
-        _miProfiles.DropDownItems.Add(new ToolStripMenuItem("Manage Profiles...", null, (_, _) => OpenSettings(initialTabIndex: 3)));
+        _miProfiles.DropDownItems.Add(new ToolStripMenuItem("Manage Profiles...", null, (_, _) => OpenSettings(initialTabIndex: 4)));
 
         if (_trayIcon.ContextMenuStrip is not null)
         {
@@ -288,6 +346,8 @@ internal sealed class SmartClipAppContext : ApplicationContext
     {
         var s = _storage.Settings.Clone();
         s.Theme = theme;
+        // Reset explicit SearchBar override when switching theme preset from tray so Modern=ON, Classic=OFF by default
+        s.ShowSearchBar = null;
         _storage.SaveSettings(s);
     }
 
@@ -296,6 +356,14 @@ internal sealed class SmartClipAppContext : ApplicationContext
         var s = _storage.Settings.Clone();
         s.PopupPosition = position;
         _storage.SaveSettings(s);
+    }
+
+    private void ToggleAutoPaste()
+    {
+        var s = _storage.Settings.Clone();
+        s.AutoPaste = !s.AutoPaste;
+        _storage.SaveSettings(s);
+        _miAutoPaste.Checked = s.AutoPaste;
     }
 
     private void ToggleStartup()
@@ -308,7 +376,7 @@ internal sealed class SmartClipAppContext : ApplicationContext
 
     private void OpenHelp()
     {
-        using var dlg = new HelpForm(_appIcon, _storage.Settings.FormatHotkey(), _storage.Settings.Theme);
+        using var dlg = new HelpForm(_appIcon, _storage.Settings.FormatHotkey(), _storage.Settings.FormatTypeHotkey(), _storage.Settings.Theme);
         dlg.ShowDialog();
     }
 
@@ -320,9 +388,9 @@ internal sealed class SmartClipAppContext : ApplicationContext
 
     private void OpenSettings(int initialTabIndex)
     {
-        // Temporarily unregister global hotkey so pressing the current shortcut
-        // inside Settings records cleanly instead of triggering the popup
-        _messageWindow.UnregisterGlobalHotkey();
+        // Temporarily unregister all global hotkeys so pressing existing shortcuts
+        // inside Settings records cleanly instead of triggering popup/typing
+        _messageWindow.UnregisterAllHotkeys();
         try
         {
             using var dialog = new SettingsForm(_storage, _clipboard, initialTabIndex, _appIcon);
@@ -339,11 +407,22 @@ internal sealed class SmartClipAppContext : ApplicationContext
         finally
         {
             var active = _storage.Settings;
-            bool ok = _messageWindow.RegisterGlobalHotkey(active.HotkeyModifiers, active.HotkeyKey);
-            if (!ok)
+            bool okPopup = _messageWindow.RegisterGlobalHotkey(active.HotkeyModifiers, active.HotkeyKey);
+            bool okType = _messageWindow.RegisterTypeHotkey(active.TypeHotkeyModifiers, active.TypeHotkeyKey);
+
+            if (!okPopup)
             {
                 MessageBox.Show(
-                    $"Could not register hotkey {active.FormatHotkey()}.\nAnother application may already be using it.",
+                    $"Could not register popup hotkey {active.FormatHotkey()}.\nAnother application may already be using it.",
+                    "SmartClip",
+                    MessageBoxButtons.OK,
+                    MessageBoxIcon.Warning);
+            }
+
+            if (!okType)
+            {
+                MessageBox.Show(
+                    $"Could not register Type Clipboard hotkey {active.FormatTypeHotkey()}.\nAnother application may already be using it.",
                     "SmartClip",
                     MessageBoxButtons.OK,
                     MessageBoxIcon.Warning);

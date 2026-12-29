@@ -110,6 +110,52 @@ internal sealed class ClipboardService : IDisposable
         };
     }
 
+    /// <summary>
+    /// Reads live clipboard text directly for Type Clipboard (Ctrl+Alt+T),
+    /// including sensitive password-manager clips, without saving to history.
+    /// </summary>
+    public bool TryReadLiveTextForTyping(out string text, out bool isSensitive)
+    {
+        text = string.Empty;
+        isSensitive = false;
+
+        if (_disposed)
+            return false;
+
+        isSensitive = IsSensitiveClipboardData();
+        string? raw = TryReadClipboardText();
+        if (string.IsNullOrEmpty(raw))
+            return false;
+
+        text = raw;
+        return true;
+    }
+
+    public void ClearClipboardSafe()
+    {
+        if (_disposed)
+            return;
+
+        _suppressSelfCapture = true;
+        for (int attempt = 0; attempt < MaxRetries; attempt++)
+        {
+            try
+            {
+                Clipboard.Clear();
+                _lastWrittenSequence = NativeMethods.GetClipboardSequenceNumber();
+                return;
+            }
+            catch (ExternalException)
+            {
+                Thread.Sleep(RetryDelayMs);
+            }
+            catch
+            {
+                return;
+            }
+        }
+    }
+
     public async Task RestoreAndPasteAsync(
         ClipItem item,
         StorageService storage,

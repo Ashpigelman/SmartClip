@@ -23,9 +23,9 @@
     <AssemblyName>SmartClip</AssemblyName>
     <RootNamespace>SmartClip</RootNamespace>
     <ApplicationIcon>Assets\SmartClip.ico</ApplicationIcon>
-    <Version>1.0.0</Version>
-    <FileVersion>1.0.0.0</FileVersion>
-    <AssemblyVersion>1.0.0.0</AssemblyVersion>
+    <Version>1.1.0</Version>
+    <FileVersion>1.1.0.0</FileVersion>
+    <AssemblyVersion>1.1.0.0</AssemblyVersion>
     <Product>SmartClip</Product>
     <Authors>Alexey Shpigelman</Authors>
     <Company>Alexey Shpigelman</Company>

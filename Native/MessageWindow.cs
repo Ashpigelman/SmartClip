@@ -6,13 +6,17 @@ namespace SmartClip.Native;
 /// </summary>
 internal sealed class MessageWindow : NativeWindow, IDisposable
 {
-    private const int HotkeyId = 0x5343; // "SC"
+    private const int PopupHotkeyId = 0x5343; // "SC"
+    private const int TypeHotkeyId = 0x5344;  // "SD"
+
     private bool _isListening;
-    private bool _isHotkeyRegistered;
+    private bool _isPopupHotkeyRegistered;
+    private bool _isTypeHotkeyRegistered;
     private bool _disposed;
 
     public event EventHandler? ClipboardUpdated;
     public event EventHandler? HotkeyPressed;
+    public event EventHandler? TypeHotkeyPressed;
 
     public MessageWindow()
     {
@@ -46,25 +50,55 @@ internal sealed class MessageWindow : NativeWindow, IDisposable
         if (_disposed || Handle == IntPtr.Zero)
             return false;
 
-        UnregisterGlobalHotkey();
+        UnregisterPopupHotkey();
 
-        // MOD_NOREPEAT prevents repeated WM_HOTKEY firing while held down
-        _isHotkeyRegistered = NativeMethods.RegisterHotKey(
+        _isPopupHotkeyRegistered = NativeMethods.RegisterHotKey(
             Handle,
-            HotkeyId,
+            PopupHotkeyId,
             modifiers | NativeMethods.MOD_NOREPEAT,
             (uint)virtualKey);
 
-        return _isHotkeyRegistered;
+        return _isPopupHotkeyRegistered;
     }
 
-    public void UnregisterGlobalHotkey()
+    public bool RegisterTypeHotkey(uint modifiers, int virtualKey)
     {
-        if (_isHotkeyRegistered && Handle != IntPtr.Zero)
+        if (_disposed || Handle == IntPtr.Zero)
+            return false;
+
+        UnregisterTypeHotkey();
+
+        _isTypeHotkeyRegistered = NativeMethods.RegisterHotKey(
+            Handle,
+            TypeHotkeyId,
+            modifiers | NativeMethods.MOD_NOREPEAT,
+            (uint)virtualKey);
+
+        return _isTypeHotkeyRegistered;
+    }
+
+    public void UnregisterPopupHotkey()
+    {
+        if (_isPopupHotkeyRegistered && Handle != IntPtr.Zero)
         {
-            NativeMethods.UnregisterHotKey(Handle, HotkeyId);
-            _isHotkeyRegistered = false;
+            NativeMethods.UnregisterHotKey(Handle, PopupHotkeyId);
+            _isPopupHotkeyRegistered = false;
         }
+    }
+
+    public void UnregisterTypeHotkey()
+    {
+        if (_isTypeHotkeyRegistered && Handle != IntPtr.Zero)
+        {
+            NativeMethods.UnregisterHotKey(Handle, TypeHotkeyId);
+            _isTypeHotkeyRegistered = false;
+        }
+    }
+
+    public void UnregisterAllHotkeys()
+    {
+        UnregisterPopupHotkey();
+        UnregisterTypeHotkey();
     }
 
     protected override void WndProc(ref Message m)
@@ -75,10 +109,20 @@ internal sealed class MessageWindow : NativeWindow, IDisposable
             return;
         }
 
-        if (m.Msg == NativeMethods.WM_HOTKEY && m.WParam.ToInt32() == HotkeyId)
+        if (m.Msg == NativeMethods.WM_HOTKEY)
         {
-            HotkeyPressed?.Invoke(this, EventArgs.Empty);
-            return;
+            int id = m.WParam.ToInt32();
+            if (id == PopupHotkeyId)
+            {
+                HotkeyPressed?.Invoke(this, EventArgs.Empty);
+                return;
+            }
+
+            if (id == TypeHotkeyId)
+            {
+                TypeHotkeyPressed?.Invoke(this, EventArgs.Empty);
+                return;
+            }
         }
 
         base.WndProc(ref m);
@@ -91,7 +135,7 @@ internal sealed class MessageWindow : NativeWindow, IDisposable
 
         _disposed = true;
         StopClipboardListener();
-        UnregisterGlobalHotkey();
+        UnregisterAllHotkeys();
 
         if (Handle != IntPtr.Zero)
         {

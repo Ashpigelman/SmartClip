@@ -32,6 +32,13 @@ public enum PopupPosition
     BottomRightTray = 2
 }
 
+public enum TypingNewlineMode
+{
+    Enter = 0,
+    ShiftEnter = 1,
+    Ignore = 2
+}
+
 public sealed class ClipItem
 {
     public string Id { get; set; } = Guid.NewGuid().ToString("N");
@@ -132,20 +139,38 @@ public sealed class AppSettings
     public int HotkeyKey { get; set; } = (int)Keys.Z;              // Alt+Z
     public PopupTheme Theme { get; set; } = PopupTheme.ClassicLight;
     public PopupPosition PopupPosition { get; set; } = PopupPosition.NearCursor;
-    public bool AutoPaste { get; set; } = true;
+    public bool? ShowSearchBar { get; set; }
+    public bool AutoPaste { get; set; } = false;
     public bool StartWithWindows { get; set; } = false;
     public bool IsPaused { get; set; } = false;
+
+    // Type Clipboard (v1.1.0)
+    public uint TypeHotkeyModifiers { get; set; } = 0x0001; // Alt
+    public int TypeHotkeyKey { get; set; } = (int)Keys.X;   // Alt+X
+    public int TypingDelayMs { get; set; } = 15;            // 0–100 ms per character
+    public TypingNewlineMode TypingNewlineMode { get; set; } = TypingNewlineMode.ShiftEnter;
+    public bool ConfirmMultiLineTyping { get; set; } = true;
+    public bool ClearSensitiveAfterTyping { get; set; } = true;
+
     public string ActiveProfileId { get; set; } = "default";
     public List<ProfileInfo> Profiles { get; set; } = [new ProfileInfo { Id = "default", Name = "Default" }];
 
-    public string FormatHotkey()
+    [JsonIgnore]
+    public bool EffectiveShowSearchBar =>
+        ShowSearchBar ?? (Theme is PopupTheme.ModernDark or PopupTheme.ModernLight);
+
+    public string FormatHotkey() => FormatKeyCombo(HotkeyModifiers, HotkeyKey);
+
+    public string FormatTypeHotkey() => FormatKeyCombo(TypeHotkeyModifiers, TypeHotkeyKey);
+
+    public static string FormatKeyCombo(uint modifiers, int virtualKey)
     {
         var parts = new List<string>(4);
-        if ((HotkeyModifiers & 0x0002) != 0) parts.Add("Ctrl");
-        if ((HotkeyModifiers & 0x0001) != 0) parts.Add("Alt");
-        if ((HotkeyModifiers & 0x0004) != 0) parts.Add("Shift");
-        if ((HotkeyModifiers & 0x0008) != 0) parts.Add("Win");
-        parts.Add(((Keys)HotkeyKey).ToString());
+        if ((modifiers & 0x0002) != 0) parts.Add("Ctrl");
+        if ((modifiers & 0x0001) != 0) parts.Add("Alt");
+        if ((modifiers & 0x0004) != 0) parts.Add("Shift");
+        if ((modifiers & 0x0008) != 0) parts.Add("Win");
+        parts.Add(((Keys)virtualKey).ToString());
         return string.Join("+", parts);
     }
 
@@ -158,9 +183,16 @@ public sealed class AppSettings
         HotkeyKey = HotkeyKey,
         Theme = Theme,
         PopupPosition = PopupPosition,
+        ShowSearchBar = ShowSearchBar,
         AutoPaste = AutoPaste,
         StartWithWindows = StartWithWindows,
         IsPaused = IsPaused,
+        TypeHotkeyModifiers = TypeHotkeyModifiers,
+        TypeHotkeyKey = TypeHotkeyKey,
+        TypingDelayMs = TypingDelayMs,
+        TypingNewlineMode = TypingNewlineMode,
+        ConfirmMultiLineTyping = ConfirmMultiLineTyping,
+        ClearSensitiveAfterTyping = ClearSensitiveAfterTyping,
         ActiveProfileId = ActiveProfileId,
         Profiles = Profiles.Select(p => new ProfileInfo { Id = p.Id, Name = p.Name }).ToList()
     };

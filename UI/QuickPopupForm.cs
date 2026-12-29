@@ -1,3 +1,4 @@
+using SmartClip.Features.TypeClipboard;
 using SmartClip.Models;
 using SmartClip.Native;
 using SmartClip.Services;
@@ -36,6 +37,8 @@ internal sealed class QuickPopupForm : Form
 
     private readonly StorageService _storage;
     private readonly ClipboardService _clipboard;
+    private readonly TypeClipboardService _typeService;
+    private readonly Action<string, ToolTipIcon> _notifyBalloon;
     private readonly ListBox _listBox;
     private readonly TextBox _searchBox;
     private readonly Panel _searchContainer;
@@ -45,6 +48,7 @@ internal sealed class QuickPopupForm : Form
     private readonly ContextMenuStrip _moreContextMenu;
     private readonly ToolStripMenuItem _miPaste;
     private readonly ToolStripMenuItem _miPasteTrimmed;
+    private readonly ToolStripMenuItem _miTypeText;
     private readonly ToolStripMenuItem _miCopyOnly;
     private readonly ToolStripMenuItem _miToggleStatic;
     private readonly ToolStripMenuItem _miSetAlias;
@@ -71,10 +75,16 @@ internal sealed class QuickPopupForm : Form
         }
     }
 
-    public QuickPopupForm(StorageService storage, ClipboardService clipboard)
+    public QuickPopupForm(
+        StorageService storage,
+        ClipboardService clipboard,
+        TypeClipboardService typeService,
+        Action<string, ToolTipIcon> notifyBalloon)
     {
         _storage = storage;
         _clipboard = clipboard;
+        _typeService = typeService;
+        _notifyBalloon = notifyBalloon;
 
         FormBorderStyle = FormBorderStyle.None;
         StartPosition = FormStartPosition.Manual;
@@ -147,8 +157,9 @@ internal sealed class QuickPopupForm : Form
 
         // Right-click menu for clips
         _itemContextMenu = new ContextMenuStrip();
-        _miPaste = new ToolStripMenuItem("Paste", null, (_, _) => ActivateSelected(trimmedPlain: false, copyOnly: false));
-        _miPasteTrimmed = new ToolStripMenuItem("Paste Trimmed (Plain Text)", null, (_, _) => ActivateSelected(trimmedPlain: true, copyOnly: false));
+        _miPaste = new ToolStripMenuItem("Paste", null, (_, _) => ActivateSelected(trimmedPlain: false, copyOnly: false, forcePaste: true));
+        _miPasteTrimmed = new ToolStripMenuItem("Paste Trimmed (Plain Text)", null, (_, _) => ActivateSelected(trimmedPlain: true, copyOnly: false, forcePaste: true));
+        _miTypeText = new ToolStripMenuItem("Type (Simulate Keys)  Ctrl+T", null, (_, _) => TypeSelected());
         _miCopyOnly = new ToolStripMenuItem("Copy Only (No Paste)", null, (_, _) => ActivateSelected(trimmedPlain: false, copyOnly: true));
         _miToggleStatic = new ToolStripMenuItem("Add to Static", null, (_, _) => ToggleStaticSelected());
         _miSetAlias = new ToolStripMenuItem("Set Alias...", null, (_, _) => EditAliasSelected());
@@ -156,6 +167,7 @@ internal sealed class QuickPopupForm : Form
         _itemContextMenu.Items.AddRange([
             _miPaste,
             _miPasteTrimmed,
+            _miTypeText,
             _miCopyOnly,
             new ToolStripSeparator(),
             _miToggleStatic,
@@ -196,7 +208,7 @@ internal sealed class QuickPopupForm : Form
         Show();
         Activate();
 
-        if (IsModernTheme(_storage.Settings.Theme))
+        if (_storage.Settings.EffectiveShowSearchBar)
         {
             _searchBox.Focus();
         }
@@ -216,6 +228,7 @@ internal sealed class QuickPopupForm : Form
     {
         bool isModern = IsModernTheme(theme);
         bool isDark = IsDarkTheme(theme);
+        bool showSearch = _storage.Settings.EffectiveShowSearchBar;
 
         if (IsHandleCreated)
         {
@@ -225,14 +238,18 @@ internal sealed class QuickPopupForm : Form
         MenuThemeHelper.ApplyTo(_itemContextMenu, theme);
         MenuThemeHelper.ApplyTo(_moreContextMenu, theme);
 
+        // Search bar styling (works in both Modern and Classic when enabled)
+        _searchContainer.Visible = showSearch;
+        _searchContainer.BackColor = isDark
+            ? (isModern ? Color.FromArgb(32, 32, 32) : Color.FromArgb(30, 30, 30))
+            : (isModern ? Color.FromArgb(246, 246, 246) : Color.FromArgb(244, 244, 244));
+        _searchBox.BackColor = isDark ? Color.FromArgb(45, 45, 45) : Color.White;
+        _searchBox.ForeColor = isDark ? Color.FromArgb(240, 240, 240) : Color.FromArgb(24, 24, 24);
+        _profileBadge.ForeColor = isDark ? Color.FromArgb(135, 195, 255) : Color.FromArgb(0, 103, 192);
+
         if (isModern)
         {
             BackColor = isDark ? Color.FromArgb(54, 54, 54) : Color.FromArgb(205, 205, 205);
-            _searchContainer.Visible = true;
-            _searchContainer.BackColor = isDark ? Color.FromArgb(32, 32, 32) : Color.FromArgb(246, 246, 246);
-            _searchBox.BackColor = isDark ? Color.FromArgb(45, 45, 45) : Color.White;
-            _searchBox.ForeColor = isDark ? Color.FromArgb(240, 240, 240) : Color.FromArgb(24, 24, 24);
-            _profileBadge.ForeColor = isDark ? Color.FromArgb(135, 195, 255) : Color.FromArgb(0, 103, 192);
 
             _listBox.BackColor = isDark ? Color.FromArgb(32, 32, 32) : Color.FromArgb(250, 250, 250);
             _listBox.ForeColor = isDark ? Color.FromArgb(238, 238, 238) : Color.FromArgb(24, 24, 24);
@@ -245,7 +262,6 @@ internal sealed class QuickPopupForm : Form
         else
         {
             BackColor = isDark ? Color.FromArgb(72, 72, 72) : Color.FromArgb(140, 140, 140);
-            _searchContainer.Visible = false;
             _footerLabel.Visible = false;
 
             _listBox.BackColor = isDark ? Color.FromArgb(30, 30, 30) : Color.FromArgb(250, 250, 250);
@@ -402,7 +418,9 @@ internal sealed class QuickPopupForm : Form
         int maxListHeight = isModern ? 560 : 520;
         listHeight = Math.Min(listHeight + 4, maxListHeight);
 
-        int chromeHeight = 2 + (isModern ? (_searchContainer.Height + _footerLabel.Height) : 0);
+        int chromeHeight = 2
+            + (_storage.Settings.EffectiveShowSearchBar ? _searchContainer.Height : 0)
+            + (isModern ? _footerLabel.Height : 0);
         Size = new Size(width, listHeight + chromeHeight);
 
         Point cursor = Cursor.Position;
@@ -609,15 +627,21 @@ internal sealed class QuickPopupForm : Form
 
         int rightReserveClip = DrawQuickNumberHint(e.Graphics, e.Bounds, row.QuickNumber, mutedColor, extraOffset: pinWidth);
 
-        // 4. Display text (Bold for the current/latest clipboard item!)
+        // 4. Display text (Bold for the current/latest clipboard item, BiDi RTL-aware for any RTL/LTR script!)
         var clipTextRect = new Rectangle(x, e.Bounds.Top, Math.Max(10, e.Bounds.Right - x - rightReserveClip), e.Bounds.Height);
+        TextFormatFlags textFlags = TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix;
+        if (KeyboardLayoutHelper.IsRtlText(item.DisplayText))
+        {
+            textFlags |= TextFormatFlags.RightToLeft;
+        }
+
         TextRenderer.DrawText(
             e.Graphics,
             item.DisplayText,
             isCurrent ? _boldListFont : _listBox.Font,
             clipTextRect,
             textColor,
-            TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
+            textFlags);
     }
 
     private void DrawTypeBadge(Graphics g, ClipItemType type, int x, int top, int height, Color color)
@@ -740,7 +764,10 @@ internal sealed class QuickPopupForm : Form
         }
         else if (e.Button == MouseButtons.Right && row.Kind is RowKind.CurrentClip or RowKind.Clip && row.Clip is { } clip)
         {
-            _miPasteTrimmed.Visible = clip.Type == ClipItemType.Text;
+            bool isText = clip.Type == ClipItemType.Text;
+            _miPaste.Text = _storage.Settings.AutoPaste ? "Paste" : "Paste Now (Ctrl+V)";
+            _miPasteTrimmed.Visible = isText;
+            _miTypeText.Visible = isText;
             _miToggleStatic.Text = clip.IsPinned ? "Unpin (Move to Recent)" : "Add to Static";
             _miDelete.Text = clip.IsPinned ? "Kill Static (Delete)" : "Delete";
             _itemContextMenu.Show(_listBox, e.Location);
@@ -815,6 +842,12 @@ internal sealed class QuickPopupForm : Form
             e.Handled = true;
             e.SuppressKeyPress = true;
         }
+        else if (e.Control && e.KeyCode == Keys.T)
+        {
+            TypeSelected();
+            e.Handled = true;
+            e.SuppressKeyPress = true;
+        }
     }
 
     private void OnListKeyDown(object? sender, KeyEventArgs e)
@@ -851,6 +884,11 @@ internal sealed class QuickPopupForm : Form
         else if (e.Control && e.KeyCode == Keys.P)
         {
             ToggleStaticSelected();
+            e.Handled = true;
+        }
+        else if (e.Control && e.KeyCode == Keys.T)
+        {
+            TypeSelected();
             e.Handled = true;
         }
         else if (e.KeyCode == Keys.Down)
@@ -918,7 +956,7 @@ internal sealed class QuickPopupForm : Form
         return _rows[idx];
     }
 
-    private void ActivateSelected(bool trimmedPlain, bool copyOnly)
+    private void ActivateSelected(bool trimmedPlain, bool copyOnly, bool forcePaste = false)
     {
         RowEntry? row = GetSelectedRow();
         if (row is null)
@@ -940,12 +978,32 @@ internal sealed class QuickPopupForm : Form
         if (row.Kind is RowKind.CurrentClip or RowKind.Clip && row.Clip is { } clip)
         {
             IntPtr targetHwnd = _previousForegroundWindow;
-            bool autoPaste = !copyOnly && _storage.Settings.AutoPaste;
+            bool autoPaste = !copyOnly && (forcePaste || _storage.Settings.AutoPaste);
 
             _storage.PromoteToCurrent(clip.Id);
             HidePopup();
             _ = _clipboard.RestoreAndPasteAsync(clip, _storage, targetHwnd, autoPaste, trimmedPlain);
         }
+    }
+
+    private void TypeSelected()
+    {
+        RowEntry? row = GetSelectedRow();
+        if (row is null || row.Kind is not (RowKind.CurrentClip or RowKind.Clip) || row.Clip is not { } clip)
+            return;
+
+        if (clip.Type != ClipItemType.Text || string.IsNullOrEmpty(clip.TextContent))
+            return;
+
+        IntPtr targetHwnd = _previousForegroundWindow;
+        HidePopup();
+        _ = _typeService.TypeTextAsync(
+            clip.TextContent,
+            targetHwnd,
+            _storage.Settings,
+            isSensitive: false,
+            _notifyBalloon,
+            clearClipboardOnUiThread: null);
     }
 
     private void ToggleStaticSelected()

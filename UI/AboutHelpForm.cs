@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Drawing.Drawing2D;
+using System.Reflection;
 using SmartClip.Models;
 using SmartClip.Native;
 
@@ -86,9 +87,12 @@ internal sealed class AboutForm : Form
             Margin = new Padding(0, 0, 0, 4)
         });
 
+        Version? v = Assembly.GetExecutingAssembly().GetName().Version;
+        string versionText = v is not null ? $"Version {v.Major}.{v.Minor}.{v.Build}" : "Version 1.1.0";
+
         titleStack.Controls.Add(new Label
         {
-            Text = "Version 1.0.0",
+            Text = versionText,
             Font = new Font("Segoe UI", 10f),
             ForeColor = subColor,
             AutoSize = true,
@@ -250,7 +254,7 @@ internal sealed class HelpForm : Form
 {
     private readonly bool _isDark;
 
-    public HelpForm(Icon appIcon, string currentHotkey, PopupTheme theme)
+    public HelpForm(Icon appIcon, string currentHotkey, string currentTypeHotkey, PopupTheme theme)
     {
         _isDark = theme is PopupTheme.ModernDark or PopupTheme.ClassicDark;
 
@@ -318,6 +322,7 @@ internal sealed class HelpForm : Form
         };
 
         AppendHelpLine(helpBox, $"Open Popup ({currentHotkey}): ", "Press your global hotkey anytime or Left-Click the System Tray icon.", accentColor, bodyColor);
+        AppendHelpLine(helpBox, $"Type Clipboard ({currentTypeHotkey}): ", "Simulates real keystrokes (for no-paste fields, RDP/VMs, consoles). Also available via Ctrl+T or Right-Click → Type on any text item. Press Esc or switch windows anytime to stop immediately.", accentColor, bodyColor);
         AppendHelpLine(helpBox, "Fast Paste: ", "Click any clip, press Enter, or press quick keys 1–9 to paste immediately. The selected item moves to the top as your Current Clipboard.", accentColor, bodyColor);
         AppendHelpLine(helpBox, "Plain / Trimmed Paste: ", "Hold Shift + Click (or Right-Click → Paste Trimmed) to paste clean trimmed text, or choose Copy Only.", accentColor, bodyColor);
         AppendHelpLine(helpBox, "Static Items (Permanent): ", "Right-Click a clip → Add to Static (or Ctrl+P). Edit text, set a short Alias, or reorder them in Settings → Static Items.", accentColor, bodyColor);

@@ -12,11 +12,19 @@ internal sealed class SettingsForm : Form
     // General tab controls
     private TextBox _txtHotkey = null!;
     private ComboBox _cmbTheme = null!;
+    private CheckBox _chkShowSearchBar = null!;
     private ComboBox _cmbPosition = null!;
     private CheckBox _chkStartup = null!;
     private CheckBox _chkAutoPaste = null!;
     private NumericUpDown _numMaxItems = null!;
     private NumericUpDown _numMaxSizeKb = null!;
+
+    // Type Clipboard tab controls
+    private TextBox _txtTypeHotkey = null!;
+    private NumericUpDown _numTypingDelay = null!;
+    private ComboBox _cmbNewlineMode = null!;
+    private CheckBox _chkConfirmMultiLine = null!;
+    private CheckBox _chkClearSensitive = null!;
 
     // Static items tab
     private ListBox _lstStatic = null!;
@@ -30,8 +38,13 @@ internal sealed class SettingsForm : Form
     private ListBox _lstProfiles = null!;
     private Label _lblActiveProfileHint = null!;
 
+    private Button _btnSave = null!;
+    private Label _lblConflictWarning = null!;
+
     private uint _recordedModifiers;
     private int _recordedKey;
+    private uint _recordedTypeModifiers;
+    private int _recordedTypeKey;
 
     public AppSettings UpdatedSettings { get; private set; }
 
@@ -42,6 +55,8 @@ internal sealed class SettingsForm : Form
         UpdatedSettings = storage.Settings.Clone();
         _recordedModifiers = UpdatedSettings.HotkeyModifiers;
         _recordedKey = UpdatedSettings.HotkeyKey;
+        _recordedTypeModifiers = UpdatedSettings.TypeHotkeyModifiers;
+        _recordedTypeKey = UpdatedSettings.TypeHotkeyKey;
 
         Text = "SmartClip Settings";
         if (appIcon is not null)
@@ -62,6 +77,7 @@ internal sealed class SettingsForm : Form
         };
 
         tabs.TabPages.Add(BuildGeneralTab());
+        tabs.TabPages.Add(BuildTypeClipboardTab());
         tabs.TabPages.Add(BuildStaticTab());
         tabs.TabPages.Add(BuildShortcutsTab());
         tabs.TabPages.Add(BuildProfilesTab());
@@ -80,20 +96,31 @@ internal sealed class SettingsForm : Form
         var btnCancel = CreateButton("Cancel", 92);
         btnCancel.DialogResult = DialogResult.Cancel;
 
-        var btnSave = CreateButton("Save", 92);
-        btnSave.DialogResult = DialogResult.OK;
-        btnSave.Click += OnSaveClick;
+        _btnSave = CreateButton("Save", 92);
+        _btnSave.DialogResult = DialogResult.OK;
+        _btnSave.Click += OnSaveClick;
 
-        bottomBar.Controls.AddRange([btnCancel, btnSave]);
+        _lblConflictWarning = new Label
+        {
+            ForeColor = Color.FromArgb(200, 35, 35),
+            Font = new Font("Segoe UI", 8.8f, FontStyle.Bold),
+            AutoSize = true,
+            Visible = false,
+            Margin = new Padding(0, 7, 14, 0),
+            Text = "Popup Hotkey and Type Clipboard Hotkey cannot be identical!"
+        };
+
+        bottomBar.Controls.AddRange([btnCancel, _btnSave, _lblConflictWarning]);
 
         Controls.Add(tabs);
         Controls.Add(bottomBar);
 
-        AcceptButton = btnSave;
+        AcceptButton = _btnSave;
         CancelButton = btnCancel;
 
         RefreshProfileScopedLists();
         RefreshProfilesList();
+        ValidateHotkeys();
     }
 
     private static Button CreateButton(string text, int minWidth = 84) => new()
@@ -179,6 +206,25 @@ internal sealed class SettingsForm : Form
         };
         AddRow("Popup Theme:", _cmbTheme);
 
+        _chkShowSearchBar = new CheckBox
+        {
+            Text = "Show search bar in popup (available for both Classic & Modern)",
+            AutoSize = true,
+            Checked = UpdatedSettings.EffectiveShowSearchBar,
+            Margin = new Padding(0, 4, 0, 6)
+        };
+        table.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        table.Controls.Add(_chkShowSearchBar, 0, row);
+        table.SetColumnSpan(_chkShowSearchBar, 2);
+        row++;
+
+        _cmbTheme.SelectedIndexChanged += (_, _) =>
+        {
+            // Automatically default ON for Modern themes and OFF for Classic themes (user can still toggle freely)
+            bool isModern = _cmbTheme.SelectedIndex is 2 or 3;
+            _chkShowSearchBar.Checked = isModern;
+        };
+
         _cmbPosition = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList };
         _cmbPosition.Items.AddRange(["Near Mouse Cursor", "Center of Screen", "Bottom-Right (Near Tray)"]);
         _cmbPosition.SelectedIndex = UpdatedSettings.PopupPosition switch
@@ -228,6 +274,134 @@ internal sealed class SettingsForm : Form
         table.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         table.Controls.Add(_chkStartup, 0, row);
         table.SetColumnSpan(_chkStartup, 2);
+
+        page.Controls.Add(table);
+        return page;
+    }
+
+    private TabPage BuildTypeClipboardTab()
+    {
+        var page = new TabPage("Type Clipboard") { Padding = new Padding(14), AutoScroll = true };
+
+        var table = new TableLayoutPanel
+        {
+            Dock = DockStyle.Top,
+            AutoSize = true,
+            ColumnCount = 2
+        };
+        table.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        table.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
+
+        int row = 0;
+
+        void AddRow(string labelText, Control control)
+        {
+            var lbl = new Label
+            {
+                Text = labelText,
+                AutoSize = true,
+                Anchor = AnchorStyles.Left,
+                Margin = new Padding(0, 8, 16, 8)
+            };
+            control.Anchor = AnchorStyles.Left | AnchorStyles.Right;
+            control.Margin = new Padding(0, 5, 0, 5);
+            table.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            table.Controls.Add(lbl, 0, row);
+            table.Controls.Add(control, 1, row);
+            row++;
+        }
+
+        _txtTypeHotkey = new TextBox
+        {
+            ReadOnly = true,
+            ShortcutsEnabled = false,
+            Cursor = Cursors.Hand,
+            TextAlign = HorizontalAlignment.Center,
+            Text = UpdatedSettings.FormatTypeHotkey(),
+            BackColor = SystemColors.Window
+        };
+        _txtTypeHotkey.Enter += (_, _) =>
+        {
+            _txtTypeHotkey.BackColor = Color.FromArgb(225, 240, 255);
+            _txtTypeHotkey.Text = "Press shortcut keys... (Esc to cancel)";
+        };
+        _txtTypeHotkey.Leave += (_, _) => RestoreTypeHotkeyDisplay();
+        _txtTypeHotkey.MouseDown += (_, _) =>
+        {
+            _txtTypeHotkey.Focus();
+            _txtTypeHotkey.BackColor = Color.FromArgb(225, 240, 255);
+            _txtTypeHotkey.Text = "Press shortcut keys... (Esc to cancel)";
+        };
+        _txtTypeHotkey.KeyDown += OnTypeHotkeyKeyDown;
+        _txtTypeHotkey.KeyUp += (_, _) =>
+        {
+            if (_txtTypeHotkey.Focused && _txtTypeHotkey.Text.EndsWith("+...", StringComparison.Ordinal))
+                _txtTypeHotkey.Text = "Press shortcut keys... (Esc to cancel)";
+        };
+        AddRow("Type Hotkey (click & press):", _txtTypeHotkey);
+
+        _numTypingDelay = new NumericUpDown
+        {
+            Minimum = 0,
+            Maximum = 100,
+            Increment = 5,
+            Value = Math.Clamp(UpdatedSettings.TypingDelayMs, 0, 100)
+        };
+        AddRow("Delay per character (ms):", _numTypingDelay);
+
+        _cmbNewlineMode = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList };
+        _cmbNewlineMode.Items.AddRange([
+            "Enter",
+            "Shift + Enter (default — safe for chats)",
+            "Ignore newlines (single line)"
+        ]);
+        _cmbNewlineMode.SelectedIndex = UpdatedSettings.TypingNewlineMode switch
+        {
+            TypingNewlineMode.ShiftEnter => 1,
+            TypingNewlineMode.Ignore => 2,
+            _ => 0
+        };
+        AddRow("Newline behavior:", _cmbNewlineMode);
+
+        _chkConfirmMultiLine = new CheckBox
+        {
+            Text = "Confirm before typing multi-line text (recommended)",
+            AutoSize = true,
+            Checked = UpdatedSettings.ConfirmMultiLineTyping,
+            Margin = new Padding(0, 12, 0, 4)
+        };
+        table.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        table.Controls.Add(_chkConfirmMultiLine, 0, row);
+        table.SetColumnSpan(_chkConfirmMultiLine, 2);
+        row++;
+
+        _chkClearSensitive = new CheckBox
+        {
+            Text = "Clear clipboard automatically after typing sensitive items (passwords)",
+            AutoSize = true,
+            Checked = UpdatedSettings.ClearSensitiveAfterTyping,
+            Margin = new Padding(0, 4, 0, 8)
+        };
+        table.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        table.Controls.Add(_chkClearSensitive, 0, row);
+        table.SetColumnSpan(_chkClearSensitive, 2);
+        row++;
+
+        var lblSafetyNote = new Label
+        {
+            Text = "Safety & Notes:\n" +
+                   "• Press Esc or switch windows anytime to stop typing immediately.\n" +
+                   "• Texts over 500 characters require confirmation before typing.\n" +
+                   "• Wrong Hebrew/English layout is detected and offered for confirmation.\n" +
+                   "• Windows UIPI blocks typing into Administrator (elevated) windows from a standard process.",
+            ForeColor = Color.FromArgb(95, 95, 95),
+            AutoSize = true,
+            MaximumSize = new Size(560, 0),
+            Margin = new Padding(0, 10, 0, 4)
+        };
+        table.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        table.Controls.Add(lblSafetyNote, 0, row);
+        table.SetColumnSpan(lblSafetyNote, 2);
 
         page.Controls.Add(table);
         return page;
@@ -920,7 +1094,7 @@ internal sealed class SettingsForm : Form
 
     private void RestoreHotkeyDisplay()
     {
-        _txtHotkey.BackColor = SystemColors.Window;
+        _txtHotkey.BackColor = HasHotkeyConflict() ? Color.FromArgb(255, 230, 230) : SystemColors.Window;
         var preview = new AppSettings
         {
             HotkeyModifiers = _recordedModifiers,
@@ -969,6 +1143,7 @@ internal sealed class SettingsForm : Form
         _recordedModifiers = mods;
         _recordedKey = (int)e.KeyCode;
         RestoreHotkeyDisplay();
+        ValidateHotkeys();
         _cmbTheme.Focus();
     }
 
@@ -980,8 +1155,83 @@ internal sealed class SettingsForm : Form
         }
     }
 
+    private void RestoreTypeHotkeyDisplay()
+    {
+        _txtTypeHotkey.BackColor = HasHotkeyConflict() ? Color.FromArgb(255, 230, 230) : SystemColors.Window;
+        _txtTypeHotkey.Text = AppSettings.FormatKeyCombo(_recordedTypeModifiers, _recordedTypeKey);
+    }
+
+    private void OnTypeHotkeyKeyDown(object? sender, KeyEventArgs e)
+    {
+        e.SuppressKeyPress = true;
+        e.Handled = true;
+
+        if (e.KeyCode == Keys.Escape)
+        {
+            RestoreTypeHotkeyDisplay();
+            _numTypingDelay.Focus();
+            return;
+        }
+
+        uint mods = 0;
+        if (e.Control) mods |= NativeMethods.MOD_CONTROL;
+        if (e.Alt) mods |= NativeMethods.MOD_ALT;
+        if (e.Shift) mods |= NativeMethods.MOD_SHIFT;
+
+        if (e.KeyCode is Keys.ControlKey or Keys.ShiftKey or Keys.Menu or Keys.LWin or Keys.RWin)
+        {
+            var held = new List<string>(4);
+            if (e.Control) held.Add("Ctrl");
+            if (e.Alt) held.Add("Alt");
+            if (e.Shift) held.Add("Shift");
+            if (held.Count > 0)
+                _txtTypeHotkey.Text = string.Join("+", held) + "+...";
+            return;
+        }
+
+        bool isFunctionKey = e.KeyCode >= Keys.F1 && e.KeyCode <= Keys.F12;
+        if (mods == 0 && !isFunctionKey)
+        {
+            _txtTypeHotkey.Text = "Hold Ctrl / Alt / Shift + Key (or F1-F12)";
+            return;
+        }
+
+        _recordedTypeModifiers = mods;
+        _recordedTypeKey = (int)e.KeyCode;
+        RestoreTypeHotkeyDisplay();
+        ValidateHotkeys();
+        _numTypingDelay.Focus();
+    }
+
+    private bool HasHotkeyConflict() =>
+        _recordedModifiers == _recordedTypeModifiers && _recordedKey == _recordedTypeKey;
+
+    private void ValidateHotkeys()
+    {
+        bool conflict = HasHotkeyConflict();
+        _lblConflictWarning.Visible = conflict;
+        _btnSave.Enabled = !conflict;
+
+        Color conflictBg = Color.FromArgb(255, 230, 230);
+        if (!_txtHotkey.Focused)
+            _txtHotkey.BackColor = conflict ? conflictBg : SystemColors.Window;
+        if (!_txtTypeHotkey.Focused)
+            _txtTypeHotkey.BackColor = conflict ? conflictBg : SystemColors.Window;
+    }
+
     private void OnSaveClick(object? sender, EventArgs e)
     {
+        if (HasHotkeyConflict())
+        {
+            ValidateHotkeys();
+            DialogResult = DialogResult.None;
+            MessageBox.Show(
+                "Popup Hotkey and Type Clipboard Hotkey cannot be the same.\nPlease choose a different shortcut before saving.",
+                "SmartClip",
+                MessageBoxButtons.OK,
+                MessageBoxIcon.Warning);
+            return;
+        }
         UpdatedSettings.HotkeyModifiers = _recordedModifiers;
         UpdatedSettings.HotkeyKey = _recordedKey;
         UpdatedSettings.Theme = _cmbTheme.SelectedIndex switch
@@ -991,6 +1241,7 @@ internal sealed class SettingsForm : Form
             3 => PopupTheme.ModernLight,
             _ => PopupTheme.ClassicLight
         };
+        UpdatedSettings.ShowSearchBar = _chkShowSearchBar.Checked;
         UpdatedSettings.PopupPosition = _cmbPosition.SelectedIndex switch
         {
             1 => PopupPosition.CenterScreen,
@@ -1001,6 +1252,19 @@ internal sealed class SettingsForm : Form
         UpdatedSettings.MaxItemSizeBytes = (int)_numMaxSizeKb.Value * 1024;
         UpdatedSettings.AutoPaste = _chkAutoPaste.Checked;
         UpdatedSettings.StartWithWindows = _chkStartup.Checked;
+
+        UpdatedSettings.TypeHotkeyModifiers = _recordedTypeModifiers;
+        UpdatedSettings.TypeHotkeyKey = _recordedTypeKey;
+        UpdatedSettings.TypingDelayMs = (int)_numTypingDelay.Value;
+        UpdatedSettings.TypingNewlineMode = _cmbNewlineMode.SelectedIndex switch
+        {
+            1 => TypingNewlineMode.ShiftEnter,
+            2 => TypingNewlineMode.Ignore,
+            _ => TypingNewlineMode.Enter
+        };
+        UpdatedSettings.ConfirmMultiLineTyping = _chkConfirmMultiLine.Checked;
+        UpdatedSettings.ClearSensitiveAfterTyping = _chkClearSensitive.Checked;
+
         UpdatedSettings.ActiveProfileId = _storage.Settings.ActiveProfileId;
         UpdatedSettings.Profiles = _storage.Settings.Profiles
             .Select(p => new ProfileInfo { Id = p.Id, Name = p.Name })

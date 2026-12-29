@@ -47,8 +47,18 @@ internal static class NativeMethods
 
     public const uint INPUT_KEYBOARD = 1;
     public const uint KEYEVENTF_KEYUP = 0x0002;
+    public const uint KEYEVENTF_UNICODE = 0x0004;
+    public const ushort VK_RETURN = 0x0D;
+    public const ushort VK_SHIFT = 0x10;
     public const ushort VK_CONTROL = 0x11;
+    public const ushort VK_MENU = 0x12;
+    public const ushort VK_ESCAPE = 0x1B;
     public const ushort VK_V = 0x56;
+    public const ushort VK_LWIN = 0x5B;
+    public const ushort VK_RWIN = 0x5C;
+
+    private const uint TOKEN_QUERY = 0x0008;
+    private const int TokenElevation = 20;
 
     [DllImport("user32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
@@ -118,6 +128,28 @@ internal static class NativeMethods
     [DllImport("user32.dll", SetLastError = true)]
     public static extern uint SendInput(uint nInputs, INPUT[] pInputs, int cbSize);
 
+    [DllImport("user32.dll")]
+    public static extern short GetAsyncKeyState(int vKey);
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    private static extern int GetWindowText(IntPtr hWnd, StringBuilder lpString, int nMaxCount);
+
+    [DllImport("user32.dll")]
+    private static extern int GetWindowTextLength(IntPtr hWnd);
+
+    [DllImport("advapi32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool OpenProcessToken(IntPtr processHandle, uint desiredAccess, out IntPtr tokenHandle);
+
+    [DllImport("advapi32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool GetTokenInformation(
+        IntPtr tokenHandle,
+        int tokenInformationClass,
+        out int tokenInformation,
+        int tokenInformationLength,
+        out int returnLength);
+
     [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
     public struct SHFILEINFO
     {
@@ -186,6 +218,126 @@ internal static class NativeMethods
 
         SendInput((uint)inputs.Length, inputs, Marshal.SizeOf<INPUT>());
     }
+
+    public static bool SendUnicodeChar(char ch)
+    {
+        var inputs = new INPUT[]
+        {
+            CreateUnicodeInput(ch, KEYEVENTF_UNICODE),
+            CreateUnicodeInput(ch, KEYEVENTF_UNICODE | KEYEVENTF_KEYUP)
+        };
+
+        uint sent = SendInput((uint)inputs.Length, inputs, Marshal.SizeOf<INPUT>());
+        return sent == inputs.Length;
+    }
+
+    public static bool SendUnicodeSurrogatePair(char highSurrogate, char lowSurrogate)
+    {
+        var inputs = new INPUT[]
+        {
+            CreateUnicodeInput(highSurrogate, KEYEVENTF_UNICODE),
+            CreateUnicodeInput(lowSurrogate, KEYEVENTF_UNICODE),
+            CreateUnicodeInput(highSurrogate, KEYEVENTF_UNICODE | KEYEVENTF_KEYUP),
+            CreateUnicodeInput(lowSurrogate, KEYEVENTF_UNICODE | KEYEVENTF_KEYUP)
+        };
+
+        uint sent = SendInput((uint)inputs.Length, inputs, Marshal.SizeOf<INPUT>());
+        return sent == inputs.Length;
+    }
+
+    public static bool SendEnter(bool withShift)
+    {
+        INPUT[] inputs = withShift
+            ? [
+                CreateKeyInput(VK_SHIFT, 0),
+                CreateKeyInput(VK_RETURN, 0),
+                CreateKeyInput(VK_RETURN, KEYEVENTF_KEYUP),
+                CreateKeyInput(VK_SHIFT, KEYEVENTF_KEYUP)
+            ]
+            : [
+                CreateKeyInput(VK_RETURN, 0),
+                CreateKeyInput(VK_RETURN, KEYEVENTF_KEYUP)
+            ];
+
+        uint sent = SendInput((uint)inputs.Length, inputs, Marshal.SizeOf<INPUT>());
+        return sent == inputs.Length;
+    }
+
+    public static bool IsKeyPressed(int vk) => (GetAsyncKeyState(vk) & 0x8000) != 0;
+
+    public static bool AreAnyModifierKeysPressed() =>
+        IsKeyPressed(VK_CONTROL) || IsKeyPressed(VK_MENU) || IsKeyPressed(VK_SHIFT) ||
+        IsKeyPressed(VK_LWIN) || IsKeyPressed(VK_RWIN);
+
+    public static string GetWindowTitle(IntPtr hwnd)
+    {
+        if (hwnd == IntPtr.Zero)
+            return "Unknown window";
+
+        int length = GetWindowTextLength(hwnd);
+        if (length <= 0)
+            return "Unknown window";
+
+        var sb = new StringBuilder(length + 1);
+        _ = GetWindowText(hwnd, sb, sb.Capacity);
+        string title = sb.ToString().Trim();
+        return string.IsNullOrEmpty(title) ? "Unknown window" : title;
+    }
+
+    public static bool IsWindowProcessElevated(IntPtr hwnd)
+    {
+        if (hwnd == IntPtr.Zero)
+            return false;
+
+        _ = GetWindowThreadProcessId(hwnd, out uint pid);
+        if (pid == 0)
+            return false;
+
+        IntPtr hProcess = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid);
+        if (hProcess == IntPtr.Zero)
+        {
+            // ERROR_ACCESS_DENIED (5) on a higher-privilege process indicates UIPI / elevated target
+            return Marshal.GetLastWin32Error() == 5;
+        }
+
+        try
+        {
+            if (!OpenProcessToken(hProcess, TOKEN_QUERY, out IntPtr hToken))
+                return Marshal.GetLastWin32Error() == 5;
+
+            try
+            {
+                if (GetTokenInformation(hToken, TokenElevation, out int elevated, sizeof(int), out _))
+                    return elevated != 0;
+            }
+            finally
+            {
+                CloseHandle(hToken);
+            }
+        }
+        finally
+        {
+            CloseHandle(hProcess);
+        }
+
+        return false;
+    }
+
+    private static INPUT CreateUnicodeInput(char ch, uint flags) => new()
+    {
+        type = INPUT_KEYBOARD,
+        U = new InputUnion
+        {
+            ki = new KEYBDINPUT
+            {
+                wVk = 0,
+                wScan = ch,
+                dwFlags = flags,
+                time = 0,
+                dwExtraInfo = IntPtr.Zero
+            }
+        }
+    };
 
     private static INPUT CreateKeyInput(ushort vk, uint flags) => new()
     {

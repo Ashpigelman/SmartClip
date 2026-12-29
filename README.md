@@ -38,8 +38,14 @@
   2. **Recent History** (top 7 items + `More... ▸` overflow menu, with source app icons & content badges)
   3. **Static Items** (permanent reusable texts, images, and files with custom `Alias` & manual ordering + `More... ▸`)
   4. **App Shortcuts** (quick-launch your favorite apps like Git Bash, VS Code, or Terminal right from the bottom of the popup)
-- **Full Media Support:** Captures **Text**, **Images / Screenshots** (saved locally as PNG with resolution metadata), and **Files** (`FileDropList`).
-- **4 Clean Themes:** Switch instantly between **Classic — Light**, **Classic — Dark**, **Modern — Dark** (with live search), and **Modern — Light** — including matching dark/light context menus.
+- **Type Clipboard (Simulate Keystrokes):**
+  - Type clipboard text directly into paste-blocked fields, RDP/VMs without shared clipboard, or legacy portals via **`Alt+X`** (customizable) or **`Ctrl+T`** / Right-Click → **Type** on any text item.
+  - Uses native `SendInput` (`KEYEVENTF_UNICODE`, full Unicode & emoji surrogate pairs) with adjustable character delay (`0–100 ms`, default `15 ms`) and configurable newline behavior (`Shift + Enter` default, `Enter`, or `Ignore`).
+  - **Built-in Safety:** 300 ms focus-return delay & target window verification, instant **`Esc`** & **focus-loss** emergency stop, explicit confirmation for multi-line text (configurable) and texts over 500 characters, optional Hebrew/Arabic/Russian↔English wrong-layout suggestions, and automatic clipboard clearing after typing sensitive items.
+  - *Note:* SmartClip never logs keystrokes or typed content. Windows UIPI prevents typing into elevated (Administrator) windows from a standard process.
+- **Full Media & Multi-Language Support:** Captures **Text** (with automatic RTL/LTR rendering for Hebrew, Arabic, and mixed scripts), **Images / Screenshots** (saved locally as PNG with resolution metadata), and **Files** (`FileDropList`).
+- **4 Clean Themes + Optional Search Bar:** Switch instantly between **Classic — Light**, **Classic — Dark**, **Modern — Dark**, and **Modern — Light** (with matching dark/light context menus), and freely toggle the popup search bar on or off for **any** theme in Settings.
+- **Copy-First or Auto-Paste:** Selecting an item copies it to the clipboard by default — toggle **Auto-Paste on Selection** in one click from the System Tray or Settings whenever you prefer instant `Ctrl+V`.
 - **Flexible Placement:** Open the popup **Near Mouse Cursor**, **Center of Screen**, or **Bottom-Right (Near Tray)**.
 - **Isolated Profiles + Backup:** Create separate profiles (e.g., *Work*, *Personal*, *Dev*), switch in one click from the System Tray, and **Export / Import** complete profiles as `.smartclip` archives.
 - **Privacy & Security First:**
@@ -55,8 +61,11 @@
 | Action | Shortcut |
 |---|---|
 | Open Clipboard Popup | `Alt+Z` *(customizable in Settings)* |
-| Paste Selected Item | `Enter` or `Left-Click` |
-| Instant Paste (Items 1–9) | `1` – `9` |
+| Type Latest Clipboard | `Alt+X` *(customizable in Settings → Type Clipboard)* |
+| Type Selected Text Item | `Ctrl+T` *(or Right-Click → Type)* |
+| Emergency Stop Typing | `Esc` *(or switch windows)* |
+| Copy / Paste Selected Item | `Enter` or `Left-Click` |
+| Instant Select (Items 1–9) | `1` – `9` |
 | Paste Trimmed Plain Text | `Shift + Click` *(or Right-Click → Paste Trimmed)* |
 | Pin / Unpin (Static) | `Ctrl+P` *(or Right-Click → Add to Static)* |
 | Delete Item | `Del` *(or Right-Click → Delete)* |
@@ -95,7 +104,7 @@ dotnet publish -c Release -r win-x64 --self-contained true `
   -p:PublishSingleFile=true `
   -p:IncludeNativeLibrariesForSelfExtract=true `
   -p:EnableCompressionInSingleFile=true `
-  -o .\release-1.0.0
+  -o .\release-1.1.0
 ```
 
 ---
